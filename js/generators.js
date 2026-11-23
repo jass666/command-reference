@@ -498,7 +498,7 @@ function renderGenHistoryHtml(){
       <div class="gen-history-actions">
         <button type="button" class="copy-btn" onclick="onHistoryCopy('${h.id}', this)">copy</button>
         <button type="button" class="copy-btn" onclick="onHistoryUse('${h.id}')">use</button>
-        <button type="button" class="copy-btn" onclick="downloadHistoryEntry('${h.id}')" title="Download the native script plus a double-click .bat launcher">⬇</button>
+        <button type="button" class="copy-btn" onclick="downloadHistoryEntry('${h.id}')" title="Download the native script">⬇</button>
         <button type="button" class="copy-btn" onclick="onHistoryRemove('${h.id}')" title="Remove">✕</button>
       </div>
     </div>`).join('');
@@ -660,7 +660,7 @@ function renderGenerator(){
               <button type="button" class="copy-btn" onclick="copyGenOutput(this)">copy</button>
               <button type="button" class="copy-btn" onclick="addGenRecipeToMerge(this)" title="Add this command to the Merge commands list">+ merge</button>
               <button type="button" class="copy-btn" onclick="saveGenToMine(this)" title="Save to My saved commands">★ save</button>
-              <button type="button" class="copy-btn" onclick="downloadGenOutput(this)" title="Download the native script plus a double-click .bat launcher">⬇ files</button>
+              <button type="button" class="copy-btn" onclick="downloadGenOutput(this)" title="Download the native script">⬇ file</button>
             </span>
           </div>
           <div class="example gen-output" id="genOutput">${escapeHtml(currentGenOutput())}</div>
@@ -716,7 +716,7 @@ function renderGenerator(){
               <button type="button" class="copy-btn" onclick="copyGenBrowseOutput(this)">copy</button>
               <button type="button" class="copy-btn" onclick="addGenBrowseToMerge(this)" title="Add this command to the Merge commands list">+ merge</button>
               <button type="button" class="copy-btn" onclick="saveGenBrowseToMine(this)" title="Save to My saved commands">★ save</button>
-              <button type="button" class="copy-btn" onclick="downloadGenBrowseOutput(this)" title="Download the native script plus a double-click .bat launcher">⬇ files</button>
+              <button type="button" class="copy-btn" onclick="downloadGenBrowseOutput(this)" title="Download the native script">⬇ file</button>
             </span>
           </div>
           <div class="example gen-output" id="genBrowseOutput">${escapeHtml(currentBrowseOutput())}</div>
@@ -947,7 +947,7 @@ function combineLayoutHtml(){
 
   const shellsPresent = [...new Set(combineItems.map(e=>e.shell || 'cmd'))];
   const downloadHint = combineItems.length
-    ? `Downloads as ${shellsPresent.map(sk=>SHELL_LABELS[sk]||sk).join(' + ')} — each shell gets its native script plus a double-click .bat launcher.`
+    ? `Downloads as ${shellsPresent.map(sk=>SHELL_LABELS[sk]||sk).join(' + ')} — one native script per shell.`
     : '';
 
   return `<div class="gen-layout">
@@ -966,7 +966,7 @@ function combineLayoutHtml(){
           <span class="combine-download-hint">${downloadHint}</span>
           <span class="gen-output-btns">
             <button type="button" class="copy-btn" onclick="copyCombineList(this)">copy all</button>
-            <button type="button" class="copy-btn" onclick="downloadCombineList()" title="Download each native script plus its double-click .bat launcher">⬇ download files</button>
+            <button type="button" class="copy-btn" onclick="downloadCombineList()" title="Download one native script per shell">⬇ download files</button>
           </span>
         </div>` : ''}
       </div>

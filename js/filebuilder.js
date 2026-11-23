@@ -184,7 +184,7 @@ function fbBuildGitPush(v){
   ];
   if(v.launcher){
     files.splice(1, 0, { name: fbSafeName(v.launcherName, '.bat', 'Push_Launcher.bat'),
-      content: fbCrlf(['@echo off', `powershell -ExecutionPolicy Bypass -File "%~dp0${ps1Name}"`]) });
+      content: fbCrlf(['@echo off', `powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0${ps1Name}"`]) });
   }
   return files;
 }
@@ -197,7 +197,7 @@ function fbBuildPs1(v){
   if(v.strict) L.push("$ErrorActionPreference = 'Stop'");
   if(v.elevate){
     L.push('if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {',
-      '    Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""',
+      '    Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy RemoteSigned -File `"$PSCommandPath`""',
       '    exit', '}');
   }
   if(v.cdHere) L.push('Set-Location -Path $PSScriptRoot');
@@ -208,7 +208,7 @@ function fbBuildPs1(v){
   if(v.pause) L.push('', 'Read-Host "Press Enter to exit" | Out-Null');
   const files = [{ name, content: fbPs1Text(L) }];
   if(v.launcher){
-    const bat = ['@echo off', `powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0${name}"`];
+    const bat = ['@echo off', `powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0${name}"`];
     if(!v.pause) bat.push('pause');
     files.push({ name: fbBase(name) + '-run.bat', content: fbCrlf(bat) });
   }
@@ -246,7 +246,7 @@ function fbBuildPs1Menu(v){
     if(row.args.toUpperCase() === 'EXIT') L.push('if errorlevel ' + i + ' exit /b 0');
     else L.push('if errorlevel ' + i + ' set "ARGS=' + row.args.replace(/[&|<>^%"]+/g, '') + '" & goto run');
   }
-  L.push('', ':run', 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PS1%" %ARGS%', 'set "ARGS="', 'pause', 'goto menu');
+  L.push('', ':run', 'powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "%PS1%" %ARGS%', 'set "ARGS="', 'pause', 'goto menu');
   return [{name:batName, content:fbCrlf(L)}];
 }
 
@@ -260,7 +260,7 @@ function fbBuildPs1Launcher(v){
   const args = fbOneLine(v.args).replace(/[&|<>^%"]+/g, '');
   const bat = ['@echo off', 'setlocal', 'title ' + title, 'set "PS1=%~dp0' + ps1Name + '"', '',
     'if not exist "%PS1%" (', '    echo ' + ps1Name + ' not found next to this .bat file.', '    echo Expected: %PS1%', '    pause', '    exit /b 1', ')', '',
-    'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PS1%"' + (args ? ' ' + args : ''),
+    'powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "%PS1%"' + (args ? ' ' + args : ''),
     'if errorlevel 1 (', '    echo.', '    echo PowerShell reported an error. See the message above.', '    pause', '    exit /b 1', ')',
     'echo.', 'echo Done.', 'pause'];
   const files = [];
@@ -378,7 +378,7 @@ const FB_CC_PS1 = [
   "  .\\Clean-Caches.ps1 -Detect -MinMB 200 # only report folders >= 200 MB",
   "",
   "  Safe by design: never touches cookies, saved logins, bookmarks, documents,",
-  "  or the C:\\Users\\All Users junction. Locked (in-use) files are skipped.",
+  "  or the C:\\Users\\All Users junction. Access errors are shown so you can review them.",
   "#>",
   "param(",
   "    [switch]$Delete,",
@@ -387,11 +387,11 @@ const FB_CC_PS1 = [
   "    [int]$MinMB = 50",
   ")",
   "",
-  "$ErrorActionPreference = 'SilentlyContinue'",
+  "$ErrorActionPreference = 'Continue'",
   "$log = 'C:\\ProgramData\\cache-clean.log'",
   "",
   "function Get-SizeBytes([string]$Path) {",
-  "    $s = (Get-ChildItem -LiteralPath $Path -Recurse -Force -File -ErrorAction SilentlyContinue |",
+  "    $s = (Get-ChildItem -LiteralPath $Path -Recurse -Force -File |",
   "          Measure-Object Length -Sum).Sum",
   "    if ($null -eq $s) { 0 } else { [int64]$s }",
   "}",
@@ -492,11 +492,11 @@ const FB_CC_PS1 = [
   "function Process-Patterns([string]$Owner, [string]$Category, [string[]]$Patterns) {",
   "    $total = 0",
   "    foreach ($pat in $Patterns) {",
-  "        foreach ($item in (Get-ChildItem -Path $pat -Force -ErrorAction SilentlyContinue)) {",
+  "        foreach ($item in (Get-ChildItem -Path $pat -Force)) {",
   "            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }  # never follow junctions",
   "            $sz = if ($item.PSIsContainer) { Get-SizeBytes $item.FullName } else { $item.Length }",
   "            $total += $sz",
-  "            if ($Delete) { Remove-Item -LiteralPath $item.FullName -Recurse -Force -ErrorAction SilentlyContinue }",
+  "            if ($Delete) { Remove-Item -LiteralPath $item.FullName -Recurse -Force }",
   "        }",
   "    }",
   "    if ($total -gt 0) {",
@@ -572,11 +572,11 @@ const FB_CC_BAT = [
   "goto menu",
   "",
   ":detect",
-  "powershell -NoProfile -ExecutionPolicy Bypass -File \"%PS1%\" -Detect",
+  "powershell -NoProfile -ExecutionPolicy RemoteSigned -File \"%PS1%\" -Detect",
   "goto done",
   "",
   ":dry",
-  "powershell -NoProfile -ExecutionPolicy Bypass -File \"%PS1%\"",
+  "powershell -NoProfile -ExecutionPolicy RemoteSigned -File \"%PS1%\"",
   "goto done",
   "",
   ":del",
@@ -585,7 +585,7 @@ const FB_CC_BAT = [
   "echo Close browsers and Store apps first for best results.",
   "set /p \"yn=Type YES to delete caches: \"",
   "if /i not \"%yn%\"==\"YES\" goto menu",
-  "powershell -NoProfile -ExecutionPolicy Bypass -File \"%PS1%\" -Delete",
+  "powershell -NoProfile -ExecutionPolicy RemoteSigned -File \"%PS1%\" -Delete",
   "goto done",
   "",
   ":deldev",
@@ -593,11 +593,11 @@ const FB_CC_BAT = [
   "echo.",
   "set /p \"yn=Type YES to delete caches + dev caches: \"",
   "if /i not \"%yn%\"==\"YES\" goto menu",
-  "powershell -NoProfile -ExecutionPolicy Bypass -File \"%PS1%\" -Delete -IncludeDev",
+  "powershell -NoProfile -ExecutionPolicy RemoteSigned -File \"%PS1%\" -Delete -IncludeDev",
   "goto done",
   "",
   ":sched",
-  "schtasks /create /tn \"CacheClean\" /tr \"powershell -NoProfile -ExecutionPolicy Bypass -File \\\"%PS1%\\\" -Delete\" /sc weekly /d SUN /st 10:00 /rl highest /ru SYSTEM /f",
+  "schtasks /create /tn \"CacheClean\" /tr \"powershell -NoProfile -ExecutionPolicy RemoteSigned -File \\\"%PS1%\\\" -Delete\" /sc weekly /d SUN /st 10:00 /rl highest /ru SYSTEM /f",
   "echo.",
   "echo Keep Clean-Caches.ps1 at: %PS1%",
   "echo Moving or renaming it will break the scheduled task.",
@@ -698,7 +698,7 @@ const FB_TEMPLATES = [
       if(rows.length > 9) w.push('CHOICE supports only single-digit menu numbers in this generator; keep the menu to 9 rows or fewer.');
       return w;
     },
-    note(v){ return 'Put this .bat next to ' + fbSafeName(v.ps1Name, '.ps1', 'script.ps1') + ', then double-click the launcher. It uses PowerShell -ExecutionPolicy Bypass only for this run.'; },
+    note(v){ return 'Put this .bat next to ' + fbSafeName(v.ps1Name, '.ps1', 'script.ps1') + ', then double-click the launcher. It uses PowerShell -ExecutionPolicy RemoteSigned for this run.'; },
     zip:'powershell-menu-launcher' },
 
   { id:'ps1-launcher', cat:'Scripts', label:'PS1 → BAT launcher', shell:'powershell',
@@ -716,7 +716,7 @@ const FB_TEMPLATES = [
       if(fbUploadedPs1 || String(v.body || '').trim()) return [];
       return ['Upload a .ps1 file or paste at least one PowerShell command.'];
     },
-    note(v){ return 'Keep the generated .bat beside the .ps1, then double-click the .bat. It uses PowerShell -ExecutionPolicy Bypass only for this run.'; },
+    note(v){ return 'Keep the generated .bat beside the .ps1, then double-click the .bat. It uses PowerShell -ExecutionPolicy RemoteSigned for this run.'; },
     zip:'ps1-launcher' },
 
   { id:'bat', cat:'Scripts', label:'Batch file (.bat)', shell:'cmd', comment:'REM ',

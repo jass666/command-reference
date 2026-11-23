@@ -153,7 +153,7 @@ function render(){
 // powershell -> a .ps1 PLUS a companion .bat launcher, mirroring this project's own
 //   Push.ps1 / Push_Launcher.bat pattern: double-clicking a .ps1 directly usually does
 //   nothing (opens Notepad) or hits the default execution-policy block, so the .bat
-//   calls it with -ExecutionPolicy Bypass scoped to that one process only.
+//   calls it with -ExecutionPolicy RemoteSigned for downloaded/local scripts.
 // unix -> a .sh plus a .bat launcher that runs it through WSL. The .sh keeps its
 //   shebang and chmod note because a browser download can't set the executable bit.
 function slugifyLabel(s){
@@ -190,7 +190,7 @@ function buildPs1Content(entries){
 
 function buildPs1LauncherBat(ps1Filename){
   return ['@echo off',
-    'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0' + ps1Filename + '"',
+    'powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0' + ps1Filename + '"',
     'pause'].join('\r\n');
 }
 
@@ -220,9 +220,9 @@ function buildShContent(entries){
   return lines.join('\n');
 }
 
-// entries: [{label, command}, ...]. Splits into filesystem-appropriate file(s) and
-// triggers the download pair — native script plus a .bat launcher — for every shell.
-function triggerScriptDownload(shellKey, baseLabel, entries, includeLauncher=true){
+// entries: [{label, command}, ...]. Downloads one native script by default. The
+// optional launcher remains available for callers that explicitly request it.
+function triggerScriptDownload(shellKey, baseLabel, entries, includeLauncher=false){
   entries = entries.filter(e=>e.command);
   if(!entries.length) return;
   const slug = slugifyLabel(baseLabel);
@@ -259,20 +259,20 @@ function downloadGenOutput(){
   const task = GENERATORS.find(t=>t.id===genState.taskId);
   const command = currentGenOutput();
   if(!task || !command) return;
-  triggerScriptDownload(genState.shell, task.label, [{label: task.label, command}]);
+  triggerScriptDownload(genState.shell, task.label, [{label: task.label, command}], false);
 }
 
 function downloadGenBrowseOutput(){
   const item = currentBrowseItem();
   const command = currentBrowseOutput();
   if(!item || !command) return;
-  triggerScriptDownload(item.sh || 'cmd', item.cmd, [{label: item.cmd, command}]);
+  triggerScriptDownload(item.sh || 'cmd', item.cmd, [{label: item.cmd, command}], false);
 }
 
 function downloadHistoryEntry(id){
   const h = genHistory.find(x=>x.id===id);
   if(!h || !h.command) return;
-  triggerScriptDownload(h.shell || 'cmd', h.label, [{label: h.label, command: h.command}]);
+  triggerScriptDownload(h.shell || 'cmd', h.label, [{label: h.label, command: h.command}], false);
 }
 
 // Combines every checked history entry into one script per shell present in the
