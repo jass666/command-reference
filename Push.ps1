@@ -89,9 +89,19 @@ if ($LASTEXITCODE -ne 0) {
 
 $date = Get-Date -Format "yyyy-MM-dd HH:mm"
 $commitMsg = "Push $REPO_NAME $date"
-git commit -m $commitMsg
-if ($LASTEXITCODE -ne 0) {
-    Write-Host " [ERROR] Commit failed."
+$stagedCheck = git diff --cached --quiet
+$stagedExit = $LASTEXITCODE
+if ($stagedExit -eq 0) {
+    Write-Host " [INFO]  Nothing new to commit. Pushing existing commits."
+} elseif ($stagedExit -eq 1) {
+    git commit -m $commitMsg
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host " [ERROR] Commit failed."
+        Wait-ForExit
+        exit 1
+    }
+} else {
+    Write-Host " [ERROR] Could not inspect staged changes."
     Wait-ForExit
     exit 1
 }

@@ -152,7 +152,10 @@ function fbBuildGitPush(v){
     return c.map(x=>ind + x);
   };
   if(v.stamp){
-    L.push(...commit(''), '');
+    L.push('$stagedCheck = git diff --cached --quiet', '$stagedExit = $LASTEXITCODE', 'if ($stagedExit -eq 0) {',
+      '    Write-Host " [INFO]  Nothing new to commit. Pushing existing commits."',
+      '} elseif ($stagedExit -eq 1) {', ...commit('    '), '} else {',
+      '    Write-Host " [ERROR] Could not inspect staged changes."', '    Wait-ForExit', '    exit 1', '}', '');
   } else {
     L.push('$pending = git status --porcelain', 'if ($pending) {', ...commit('    '), '} else {',
       '    Write-Host " [INFO]  Nothing new to commit. Pushing existing commits."', '}', '');
