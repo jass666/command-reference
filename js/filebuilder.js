@@ -184,7 +184,7 @@ function fbBuildGitPush(v){
   ];
   if(v.launcher){
     files.splice(1, 0, { name: fbSafeName(v.launcherName, '.bat', 'Push_Launcher.bat'),
-      content: fbCrlf(['@echo off', `powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0${ps1Name}"`]) });
+      content: fbCrlf(['@echo off', 'setlocal', `set "PS1=%~dp0${ps1Name}"`, 'if not exist "%PS1%" (', '    echo ' + ps1Name + ' was not found next to this launcher.', '    pause', '    exit /b 1', ')', '', 'rem Clear the browser download mark before running under RemoteSigned.', 'powershell.exe -NoProfile -Command "Unblock-File -LiteralPath $env:PS1 -ErrorAction Stop" >nul 2>&1', 'if errorlevel 1 (', '    echo Windows could not clear the download mark from ' + ps1Name + '.', '    pause', '    exit /b 1', ')', '', `powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%PS1%"`, 'set "EXITCODE=%errorlevel%"', 'if not "%EXITCODE%"=="0" (', '    echo.', '    echo ' + ps1Name + ' exited with code %EXITCODE%.', '    pause', ')', 'exit /b %EXITCODE%']) });
   }
   return files;
 }

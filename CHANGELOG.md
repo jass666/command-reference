@@ -2,6 +2,19 @@
 
 All notable changes to the Command Reference static site, tracked in order.
 
+## v7.9 - Safer generated script downloads and cleanup templates
+
+* Generated command downloads now produce one native script by default instead of automatically pairing it with a double-click `.bat` launcher. Explicit launcher downloads remain available where requested.
+* Replaced `-ExecutionPolicy Bypass` with `-ExecutionPolicy RemoteSigned` in generated PowerShell launchers, the checked-in push launcher, and the File builder templates.
+* Root cause documented: downloaded files receive Windows Mark of the Web, and an unsigned `.bat` that launches PowerShell with `Bypass` makes the `.bat`/`.ps1` pair look like a common malware delivery pattern to SmartScreen and Defender. The cleanup behavior (service stops, recursive forced deletion, and hidden errors) increased that suspicion but was secondary.
+* The site cannot remove Mark of the Web server-side; unsigned downloads may still show a warning. The generator therefore reduces the risk signals, defaults to a single native script where possible, and keeps launcher downloads explicit. Only authentic code-signing certificates can remove the warning completely.
+* The push launcher now clears Mark of the Web only from the adjacent PowerShell file before invoking it with `RemoteSigned`, so a downloaded `Push_Launcher.bat` no longer fails immediately on the unsigned `Push.ps1` policy check. It still reports missing files and non-zero script exits.
+* Removed the Prefetch cleanup entry and Prefetch step from the full-sweep recipe.
+* Removed `SilentlyContinue` error suppression from the generated cache-cleaner and full-sweep templates so access and deletion errors remain visible for review.
+* Updated download labels, cleanup descriptions, and launcher notes to match the safer behavior.
+* Changed files: `js/app.js`, `js/filebuilder.js`, `js/generators.js`, `js/data.js`, `js/sections.js`, `Push_Launcher.bat`.
+* Verified with `node --check` on the changed JavaScript files.
+
 ## v7.8 - Editable commands and multi-line notes
 
 * **Multi-line Notes editor:** command notes now use a resizable textarea, preserving paragraph breaks, bullet points, and longer explanations when saved and displayed.
