@@ -4,11 +4,15 @@ All notable changes to the Command Reference static site, tracked in order.
 
 ## v7.9 - Safer generated script downloads and cleanup templates
 
-* Generated command downloads now produce one native script by default instead of automatically pairing it with a double-click `.bat` launcher. Explicit launcher downloads remain available where requested.
+* Generated command downloads now include a companion `.bat` launcher for PowerShell files. The launcher clears Mark of the Web from the neighboring `.ps1` and then uses `RemoteSigned`; this avoids the unsigned-script failure when users run downloaded output.
 * Replaced `-ExecutionPolicy Bypass` with `-ExecutionPolicy RemoteSigned` in generated PowerShell launchers, the checked-in push launcher, and the File builder templates.
 * Root cause documented: downloaded files receive Windows Mark of the Web, and an unsigned `.bat` that launches PowerShell with `Bypass` makes the `.bat`/`.ps1` pair look like a common malware delivery pattern to SmartScreen and Defender. The cleanup behavior (service stops, recursive forced deletion, and hidden errors) increased that suspicion but was secondary.
 * The site cannot remove Mark of the Web server-side; unsigned downloads may still show a warning. The generator therefore reduces the risk signals, defaults to a single native script where possible, and keeps launcher downloads explicit. Only authentic code-signing certificates can remove the warning completely.
 * The push launcher now clears Mark of the Web only from the adjacent PowerShell file before invoking it with `RemoteSigned`, so a downloaded `Push_Launcher.bat` no longer fails immediately on the unsigned `Push.ps1` policy check. It still reports missing files and non-zero script exits.
+* Documented the remaining Windows limitation: if Attachment Manager blocks the downloaded `.bat` itself, its launcher code cannot run to clear Mark of the Web. File Builder now warns users to use **Properties → Unblock** or copy/paste; eliminating that warning requires trusted code signing.
+* PowerShell output from the Command Generator is now delivered as one `.cmd` file with the PowerShell body embedded after a marker. This keeps long PowerShell commands out of the CMD command line, avoids a separately downloaded `.ps1`, and uses the CMD file type that Windows allows to start in this workflow.
+* The File Builder's custom PowerShell and PS1→launcher templates now emit a `.cmd` embedded launcher alongside the `.ps1` source for the same reason.
+* Fixed the embedded launcher bootstrap to avoid nested quote parsing in Windows PowerShell; it now locates the payload through an environment-provided marker.
 * Removed the Prefetch cleanup entry and Prefetch step from the full-sweep recipe.
 * Removed `SilentlyContinue` error suppression from the generated cache-cleaner and full-sweep templates so access and deletion errors remain visible for review.
 * Updated download labels, cleanup descriptions, and launcher notes to match the safer behavior.

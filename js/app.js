@@ -150,10 +150,9 @@ function render(){
 // cmd -> a .cmd script plus a companion .bat launcher. Keeping the command in
 // a native .cmd file means the launcher stays consistent with the other shell
 // types without making the downloaded command itself depend on PowerShell.
-// powershell -> a .ps1 PLUS a companion .bat launcher, mirroring this project's own
-//   Push.ps1 / Push_Launcher.bat pattern: double-clicking a .ps1 directly usually does
-//   nothing (opens Notepad) or hits the default execution-policy block, so the .bat
-//   calls it with -ExecutionPolicy RemoteSigned for downloaded/local scripts.
+// powershell -> one .cmd wrapper containing the PowerShell body. CMD is allowed to
+// start on downloaded files, and the body is read from that same file so long
+// commands do not hit the command-line length limit or a separate .ps1 MOTW block.
 // unix -> a .sh plus a .bat launcher that runs it through WSL. The .sh keeps its
 //   shebang and chmod note because a browser download can't set the executable bit.
 function slugifyLabel(s){
@@ -188,10 +187,33 @@ function buildPs1Content(entries){
   return lines.join('\r\n');
 }
 
+function buildPsCmdContent(entries){
+  const ps = buildPs1Content(entries);
+  return ['@echo off', 'setlocal', 'set "PSFILE=%~f0"', 'set "PSMARK=PSSTART"',
+    'powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -Command "$s=Get-Content -LiteralPath $env:PSFILE -Raw; $i=$s.LastIndexOf($env:PSMARK); Invoke-Expression $s.Substring($i+$env:PSMARK.Length)"',
+    'if errorlevel 1 (',
+    '    echo.',
+    '    echo PowerShell reported an error. See the message above.',
+    '    pause',
+    '    exit /b 1',
+    ')',
+    'exit /b 0',
+    '',
+    'PSSTART',
+    ps].join('\r\n');
+}
+
 function buildPs1LauncherBat(ps1Filename){
-  return ['@echo off',
-    'powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0' + ps1Filename + '"',
-    'pause'].join('\r\n');
+  return ['@echo off', 'setlocal',
+    'set "PS1=%~dp0' + ps1Filename + '"',
+    'powershell.exe -NoProfile -Command "Unblock-File -LiteralPath $env:PS1 -ErrorAction Stop" >nul 2>&1',
+    'if errorlevel 1 (',
+    '    echo Windows could not clear the download mark from the PowerShell file.',
+    '    pause',
+    '    exit /b 1',
+    ')',
+    'powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%PS1%"',
+    'if errorlevel 1 pause'].join('\r\n');
 }
 
 function buildCmdLauncherBat(cmdFilename){
@@ -220,16 +242,14 @@ function buildShContent(entries){
   return lines.join('\n');
 }
 
-// entries: [{label, command}, ...]. Downloads one native script by default. The
-// optional launcher remains available for callers that explicitly request it.
+// entries: [{label, command}, ...]. PowerShell downloads always include a
+// companion launcher because downloaded .ps1 files carry Mark of the Web.
 function triggerScriptDownload(shellKey, baseLabel, entries, includeLauncher=false){
   entries = entries.filter(e=>e.command);
   if(!entries.length) return;
   const slug = slugifyLabel(baseLabel);
   if(shellKey==='powershell'){
-    const ps1Name = slug + '.ps1';
-    downloadTextFile(ps1Name, buildPs1Content(entries));
-    if(includeLauncher) downloadTextFile(slug + '-run.bat', buildPs1LauncherBat(ps1Name));
+    downloadTextFile(slug + '.cmd', buildPsCmdContent(entries));
   } else if(shellKey==='unix'){
     const shName = slug + '.sh';
     downloadTextFile(shName, buildShContent(entries));
@@ -243,7 +263,7 @@ function triggerScriptDownload(shellKey, baseLabel, entries, includeLauncher=fal
 
 function referenceDownloadButtons(item){
   const shell = item.sh || 'cmd';
-  const nativeLabel = shell === 'powershell' ? 'PS1' : shell === 'unix' ? 'SH' : 'CMD';
+  const nativeLabel = shell === 'powershell' ? 'CMD + PS' : shell === 'unix' ? 'SH' : 'CMD';
   const id = Number(item._id);
   return `<button type="button" class="copy-btn" onclick="triggerReferenceDownload(${id}, false)" title="Download only the native ${nativeLabel} file">⬇ ${nativeLabel}</button>` +
     `<button type="button" class="copy-btn" onclick="triggerReferenceDownload(${id}, true)" title="Download the native ${nativeLabel} file plus a double-click .bat launcher">⬇ ${nativeLabel} + BAT</button>`;

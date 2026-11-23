@@ -50,6 +50,12 @@ function fbPs1Text(lines){
   return fbNonAscii(txt) ? '\ufeff' + txt : txt;
 }
 function fbPlain(content){ return content.replace(/^\ufeff/, '').replace(/\r\n/g, '\n'); }
+function fbEmbeddedPsCmd(psContent){
+  return fbCrlf(['@echo off', 'setlocal', 'set "PSFILE=%~f0"', 'set "PSMARK=PSSTART"',
+    'powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -Command "$s=Get-Content -LiteralPath $env:PSFILE -Raw; $i=$s.LastIndexOf($env:PSMARK); Invoke-Expression $s.Substring($i+$env:PSMARK.Length)"',
+    'if errorlevel 1 (', '    echo.', '    echo PowerShell reported an error. See the message above.', '    pause', '    exit /b 1', ')',
+    'exit /b 0', '', 'PSSTART', fbPlain(psContent)]);
+}
 
 // A commit-message pattern like "Push {repo} {date}" -> a PowerShell double-quoted string.
 function fbCommitExpr(pattern){
@@ -208,9 +214,7 @@ function fbBuildPs1(v){
   if(v.pause) L.push('', 'Read-Host "Press Enter to exit" | Out-Null');
   const files = [{ name, content: fbPs1Text(L) }];
   if(v.launcher){
-    const bat = ['@echo off', `powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0${name}"`];
-    if(!v.pause) bat.push('pause');
-    files.push({ name: fbBase(name) + '-run.bat', content: fbCrlf(bat) });
+    files.push({ name: fbBase(name) + '-run.cmd', content: fbEmbeddedPsCmd(fbPs1Text(L)) });
   }
   return files;
 }
@@ -246,7 +250,7 @@ function fbBuildPs1Menu(v){
     if(row.args.toUpperCase() === 'EXIT') L.push('if errorlevel ' + i + ' exit /b 0');
     else L.push('if errorlevel ' + i + ' set "ARGS=' + row.args.replace(/[&|<>^%"]+/g, '') + '" & goto run');
   }
-  L.push('', ':run', 'powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "%PS1%" %ARGS%', 'set "ARGS="', 'pause', 'goto menu');
+  L.push('', ':run', 'powershell.exe -NoProfile -Command "Unblock-File -LiteralPath $env:PS1 -ErrorAction Stop" >nul 2>&1', 'if errorlevel 1 (', '    echo Windows could not clear the download mark from the PowerShell file.', '    pause', '    goto menu', ')', 'powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "%PS1%" %ARGS%', 'set "ARGS="', 'pause', 'goto menu');
   return [{name:batName, content:fbCrlf(L)}];
 }
 
@@ -255,21 +259,17 @@ function fbBuildPs1Launcher(v){
   const ps1Name = fbUploadedPs1 && fbUploadedPs1.name
     ? fbSafeName(fbUploadedPs1.name, '.ps1', 'script.ps1')
     : fbSafeName(v.ps1Name, '.ps1', 'script.ps1');
-  const batName = fbSafeName(v.batName, '.bat', fbBase(ps1Name) + '-run.bat');
+  const batName = fbSafeName(v.batName, '.cmd', fbBase(ps1Name) + '-run.cmd');
   const title = fbOneLine(v.title).replace(/[&|<>^%"]+/g, '') || 'PowerShell script';
   const args = fbOneLine(v.args).replace(/[&|<>^%"]+/g, '');
-  const bat = ['@echo off', 'setlocal', 'title ' + title, 'set "PS1=%~dp0' + ps1Name + '"', '',
-    'if not exist "%PS1%" (', '    echo ' + ps1Name + ' not found next to this .bat file.', '    echo Expected: %PS1%', '    pause', '    exit /b 1', ')', '',
-    'powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "%PS1%"' + (args ? ' ' + args : ''),
-    'if errorlevel 1 (', '    echo.', '    echo PowerShell reported an error. See the message above.', '    pause', '    exit /b 1', ')',
-    'echo.', 'echo Done.', 'pause'];
   const files = [];
   if(fbUploadedPs1 && fbUploadedPs1.content){
     files.push({name:ps1Name, content:fbUploadedPs1.content});
   } else if(String(v.body || '').trim()) {
     files.push({name:ps1Name, content:fbPs1Text(fbBody(v.body))});
   }
-  files.push({name:batName, content:fbCrlf(bat)});
+  const source = files.find(f=>f.name === ps1Name);
+  if(source) files.push({name:batName, content:fbEmbeddedPsCmd(source.content)});
   return files;
 }
 
@@ -545,6 +545,8 @@ const FB_CC_BAT = [
   ":start",
   "set \"PS1=%~dp0Clean-Caches.ps1\"",
   "if not exist \"%PS1%\" goto missing",
+  "powershell.exe -NoProfile -Command \"Unblock-File -LiteralPath $env:PS1 -ErrorAction Stop\" >nul 2>&1",
+  "if errorlevel 1 goto markfail",
   "",
   ":menu",
   "cls",
@@ -615,6 +617,12 @@ const FB_CC_BAT = [
   "pause",
   "exit /b 1",
   "",
+  ":markfail",
+  "echo.",
+  "echo Windows could not clear the download mark from Clean-Caches.ps1.",
+  "pause",
+  "exit /b 1",
+  "",
   ":done",
   "echo.",
   "pause",
@@ -677,7 +685,7 @@ const FB_TEMPLATES = [
     ],
     build:fbBuildPs1,
     warn(v){ return String(v.body || '').trim() ? [] : ['Add at least one command in the box above — the script is empty right now.']; },
-    note(){ return 'Double-click the -run.bat launcher; double-clicking a .ps1 directly usually just opens it in an editor.'; },
+  note(){ return 'Double-click the -run.cmd launcher; it contains the PowerShell body and avoids the downloaded .ps1 execution-policy block. The .ps1 remains available as source.'; },
     zip:'powershell-script' },
 
   { id:'ps1-menu', cat:'Scripts', label:'PowerShell menu launcher (.bat)', shell:'powershell',
@@ -706,7 +714,7 @@ const FB_TEMPLATES = [
     fields:[
       {k:'upload', l:'Upload an existing PowerShell file (optional)', t:'file', accept:'.ps1,text/plain'},
       {k:'ps1Name', l:'PowerShell file name (used when pasting commands)', t:'text', d:'my-script.ps1'},
-      {k:'batName', l:'BAT launcher file name', t:'text', d:'my-script-run.bat'},
+      {k:'batName', l:'CMD launcher file name', t:'text', d:'my-script-run.cmd'},
       {k:'title', l:'Console window title', t:'text', d:'PowerShell script'},
       {k:'args', l:'Arguments to pass to the .ps1 (optional)', t:'text', d:''},
       {k:'body', l:'Or paste PowerShell commands here (one per line)', t:'area', d:''},
@@ -875,6 +883,10 @@ function fbOutputHtml(){
   try{ files = tpl.build(v); }
   catch(e){ return `<div class="fb-warn">Could not build this file: ${escapeHtml(e.message)}</div>`; }
   const warns = (tpl.warn ? tpl.warn(v) : []).map(w=>`<div class="fb-warn">⚠ ${escapeHtml(w)}</div>`).join('');
+  const hasWindowsScript = files.some(f=>/\.(ps1|bat|cmd)$/i.test(f.name));
+  const downloadWarning = hasWindowsScript
+    ? '<div class="fb-warn">⚠ Windows may block downloaded .ps1/.bat/.cmd files before they can run. If that happens, right-click each downloaded file → Properties → Unblock → Apply, or use copy/paste instead. The launcher cannot clear Mark of the Web until Windows allows it to open.</div>'
+    : '';
   const filesHtml = files.map((f, i)=>`<div class="fb-file">
       <div class="gen-output-top">
         <span class="fb-file-name">${escapeHtml(f.name)}</span>
@@ -886,7 +898,7 @@ function fbOutputHtml(){
       <pre class="fb-pre">${escapeHtml(fbPlain(f.content))}</pre>
     </div>`).join('');
   const multi = files.length > 1;
-  return `${warns}${filesHtml}
+  return `${warns}${downloadWarning}${filesHtml}
     <div class="fb-foot">
       <span class="combine-download-hint">${escapeHtml(tpl.note ? tpl.note(v) : '')}</span>
       ${multi ? `<span class="gen-output-btns">
