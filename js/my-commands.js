@@ -1,4 +1,4 @@
-/* shellref — your permanent library (exported 2026-11-19).
+/* shellref — your permanent library (exported 2026-11-23).
    Replace js/my-commands.js with this file, then run Push_Launcher.bat. */
 
 const MY_LIBRARY_FILE = {

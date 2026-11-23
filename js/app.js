@@ -123,6 +123,9 @@ function render(){
         const editBtn = typeof mineEditBuiltin === 'function'
           ? `<button type="button" class="copy-btn" onclick="${item.mine ? `mineEdit(${item.uid})` : `mineEditBuiltin(${item._id})`}">edit</button>`
           : '';
+        const downloadBtns = item.ex && typeof triggerReferenceDownload === 'function'
+          ? referenceDownloadButtons(item)
+          : '';
         html += `<div class="card" style="--card-accent:${meta.color}">
           <div class="card-top">
             <div class="cmd"${cmdStyle}>${escapeHtml(item.cmd)}</div>
@@ -131,7 +134,7 @@ function render(){
           <p class="desc">${escapeHtml(item.desc)}</p>
           ${item.use ? `<p class="usecase"><b>Use case:</b> ${escapeHtml(item.use)}</p>` : ''}
           <div class="example">${/^https?:\/\//i.test(item.ex) ? `<a href="${escapeHtml(item.ex)}" target="_blank" rel="noopener noreferrer" class="example-link">${escapeHtml(item.ex)}</a>` : escapeHtml(item.ex)}<button class="copy-btn-inline" data-copy="${encodeURIComponent(item.ex)}" onclick="doCopy(this)">copy</button></div>
-          <div class="mine-card-foot"><span></span><span class="mine-card-actions">${editBtn}</span></div>
+          <div class="mine-card-foot"><span></span><span class="mine-card-actions">${downloadBtns}${editBtn}</span></div>
         </div>`;
       });
       html += `</div>`;
@@ -219,23 +222,37 @@ function buildShContent(entries){
 
 // entries: [{label, command}, ...]. Splits into filesystem-appropriate file(s) and
 // triggers the download pair — native script plus a .bat launcher — for every shell.
-function triggerScriptDownload(shellKey, baseLabel, entries){
+function triggerScriptDownload(shellKey, baseLabel, entries, includeLauncher=true){
   entries = entries.filter(e=>e.command);
   if(!entries.length) return;
   const slug = slugifyLabel(baseLabel);
   if(shellKey==='powershell'){
     const ps1Name = slug + '.ps1';
     downloadTextFile(ps1Name, buildPs1Content(entries));
-    downloadTextFile(slug + '-run.bat', buildPs1LauncherBat(ps1Name));
+    if(includeLauncher) downloadTextFile(slug + '-run.bat', buildPs1LauncherBat(ps1Name));
   } else if(shellKey==='unix'){
     const shName = slug + '.sh';
     downloadTextFile(shName, buildShContent(entries));
-    downloadTextFile(slug + '-run.bat', buildShLauncherBat(shName));
+    if(includeLauncher) downloadTextFile(slug + '-run.bat', buildShLauncherBat(shName));
   } else {
     const cmdName = slug + '.cmd';
     downloadTextFile(cmdName, buildBatContent(entries));
-    downloadTextFile(slug + '-run.bat', buildCmdLauncherBat(cmdName));
+    if(includeLauncher) downloadTextFile(slug + '-run.bat', buildCmdLauncherBat(cmdName));
   }
+}
+
+function referenceDownloadButtons(item){
+  const shell = item.sh || 'cmd';
+  const nativeLabel = shell === 'powershell' ? 'PS1' : shell === 'unix' ? 'SH' : 'CMD';
+  const id = Number(item._id);
+  return `<button type="button" class="copy-btn" onclick="triggerReferenceDownload(${id}, false)" title="Download only the native ${nativeLabel} file">⬇ ${nativeLabel}</button>` +
+    `<button type="button" class="copy-btn" onclick="triggerReferenceDownload(${id}, true)" title="Download the native ${nativeLabel} file plus a double-click .bat launcher">⬇ ${nativeLabel} + BAT</button>`;
+}
+
+function triggerReferenceDownload(id, includeLauncher){
+  const item = DATA.find(x=>Number(x._id) === Number(id));
+  if(!item || !item.ex) return;
+  triggerScriptDownload(item.sh || 'cmd', item.cmd, [{label:item.cmd, command:item.ex}], includeLauncher);
 }
 
 function downloadGenOutput(){

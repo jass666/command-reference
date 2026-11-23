@@ -521,7 +521,7 @@
   .mine-src a{ color:var(--amber); text-decoration:none; }
   .mine-src a:hover{ text-decoration:underline; }
   .mine-card-foot{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px; flex-wrap:wrap; }
-  .mine-card-actions{ display:flex; gap:6px; }
+  .mine-card-actions{ display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
   .mine-del:hover{ color:#e5484d; border-color:#e5484d; }
   .mine-origin{
     font-family:'JetBrains Mono', monospace; font-size:9.5px; font-weight:600; text-transform:uppercase; letter-spacing:.05em;
