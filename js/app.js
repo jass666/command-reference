@@ -144,13 +144,15 @@ function render(){
 }
 
 // ---------- script downloads (turn a generated command, or several, into a runnable file) ----------
-// cmd -> single .bat (echo off + pause so the window doesn't vanish on double-click)
+// cmd -> a .cmd script plus a companion .bat launcher. Keeping the command in
+// a native .cmd file means the launcher stays consistent with the other shell
+// types without making the downloaded command itself depend on PowerShell.
 // powershell -> a .ps1 PLUS a companion .bat launcher, mirroring this project's own
 //   Push.ps1 / Push_Launcher.bat pattern: double-clicking a .ps1 directly usually does
 //   nothing (opens Notepad) or hits the default execution-policy block, so the .bat
 //   calls it with -ExecutionPolicy Bypass scoped to that one process only.
-// unix -> a .sh with a shebang (chmod +x note included as a comment, since a browser
-//   download can't set the executable bit for you).
+// unix -> a .sh plus a .bat launcher that runs it through WSL. The .sh keeps its
+//   shebang and chmod note because a browser download can't set the executable bit.
 function slugifyLabel(s){
   const slug = String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/(^-+|-+$)/g,'').slice(0,60);
   return slug || 'shellref-command';
@@ -189,6 +191,26 @@ function buildPs1LauncherBat(ps1Filename){
     'pause'].join('\r\n');
 }
 
+function buildCmdLauncherBat(cmdFilename){
+  return ['@echo off',
+    'call "%~dp0' + cmdFilename + '"',
+    'exit /b %errorlevel%'].join('\r\n');
+}
+
+function buildShLauncherBat(shFilename){
+  return ['@echo off',
+    'setlocal',
+    'for /f "delims=" %%I in (\'wsl.exe wslpath "%~dp0' + shFilename + '"\') do set "WSL_SCRIPT=%%I"',
+    'wsl.exe bash "%WSL_SCRIPT%"',
+    'if errorlevel 1 (',
+    '    echo.',
+    '    echo WSL reported an error. Make sure WSL is installed and available.',
+    '    pause',
+    '    exit /b 1',
+    ')',
+    'pause'].join('\r\n');
+}
+
 function buildShContent(entries){
   const lines = ['#!/usr/bin/env bash', '# make this executable first: chmod +x <this file>', ''];
   entries.forEach(e=>{ lines.push('# ' + e.label, e.command, ''); });
@@ -196,7 +218,7 @@ function buildShContent(entries){
 }
 
 // entries: [{label, command}, ...]. Splits into filesystem-appropriate file(s) and
-// triggers the download(s) — two for PowerShell (.ps1 + its .bat launcher), one otherwise.
+// triggers the download pair — native script plus a .bat launcher — for every shell.
 function triggerScriptDownload(shellKey, baseLabel, entries){
   entries = entries.filter(e=>e.command);
   if(!entries.length) return;
@@ -206,9 +228,13 @@ function triggerScriptDownload(shellKey, baseLabel, entries){
     downloadTextFile(ps1Name, buildPs1Content(entries));
     downloadTextFile(slug + '-run.bat', buildPs1LauncherBat(ps1Name));
   } else if(shellKey==='unix'){
-    downloadTextFile(slug + '.sh', buildShContent(entries));
+    const shName = slug + '.sh';
+    downloadTextFile(shName, buildShContent(entries));
+    downloadTextFile(slug + '-run.bat', buildShLauncherBat(shName));
   } else {
-    downloadTextFile(slug + '.bat', buildBatContent(entries));
+    const cmdName = slug + '.cmd';
+    downloadTextFile(cmdName, buildBatContent(entries));
+    downloadTextFile(slug + '-run.bat', buildCmdLauncherBat(cmdName));
   }
 }
 
